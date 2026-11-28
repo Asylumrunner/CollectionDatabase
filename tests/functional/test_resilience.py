@@ -4,10 +4,12 @@ import logging
 import pathlib
 from unittest import mock
 
+import mysql.connector
 import pytest
 import requests
 
 import Workers.BaseWorker as base_worker_module
+import Workers.ItemWorker as item_worker_module
 from Workers.ItemWorker import ItemWorker
 
 from tests.helpers import item_payload, reset_pool_state, signed_webhook
@@ -31,14 +33,22 @@ def import_api_with_twitch_down():
     return module
 
 
-def test_failing_requests_dont_leak_connections(user_a, client_as):  # F-RES-1
-    no_such_user = client_as("not_in_users")
-    bad_type = item_payload() | {"media_type": "not_a_type"}
-    for _ in range(5):
-        assert user_a.put("/collection/item", json=item_payload(release_year="not a year")).status_code == 500
-        assert user_a.put("/collection/item", json=bad_type).status_code == 500
-        assert no_such_user.get("/collection").status_code == 500
-        assert user_a.get("/collection?page=0").status_code >= 400
+def test_failing_requests_dont_leak_connections(user_a, db, monkeypatch):  # F-RES-1
+    # Each failure repeats more times than the pool has connections, so a leak shows up as
+    # exhaustion. The failures are server-side ones that no amount of input validation would
+    # turn into a 400, so this test doesn't depend on any open validation bug.
+    attempts = range(base_worker_module._POOL_SIZE + 1)
+    for table in ("items", "books", "collection_items"):  # the first write, a later one, the second transaction
+        with db.failing_inserts(table):
+            for _ in attempts:
+                assert user_a.put("/collection/item", json=item_payload()).status_code == 500, table
+
+    lost_connection = mysql.connector.errors.OperationalError("Lost connection to MySQL server during query")
+    with monkeypatch.context() as patch:  # a read that fails while it holds a connection
+        patch.setattr(item_worker_module, "resolve_user_id", mock.Mock(side_effect=lost_connection))
+        for _ in attempts:
+            assert user_a.get("/collection").status_code == 500
+
     assert user_a.get("/collection").status_code == 200
     assert user_a.put("/collection/item", json=item_payload()).status_code == 200
 
@@ -114,9 +124,12 @@ def test_logs_contain_no_user_identifiers(anonymous, client_as, db, caplog):  # 
     list_id = client.post("/lists", json={"list_name": list_name}).get_json()["data"]["list_id"]
     client.put(f"/lists/{list_id}/item", json=item_payload())
     client.get(f"/lists/{list_id}")
-    client.put("/collection/item", json=item_payload(release_year="not a year", original_api_id="fails"))
+    # Failures go through the error-logging paths, which are the likeliest to echo values back
+    with db.failing_inserts("items"):
+        assert client.put("/collection/item", json=item_payload(original_api_id="fails")).status_code == 500
+    with db.failing_inserts("user_lists"):
+        assert client.post("/lists", json={"list_name": list_name}).status_code == 500
     client.get("/collection?page=0")
-    client.post("/lists", json={"list_name": "n" * 65})
     client.get("/lists/999999")
 
     body, headers = signed_webhook({"type": "user.deleted", "data": {"id": clerk_id}})

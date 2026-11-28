@@ -7,6 +7,7 @@ MySQL comes from a throwaway Docker container, or from the server named by TEST_
 (with TEST_DB_PORT, TEST_DB_USER, TEST_DB_PASSWORD). Either way only the collection_test
 database is touched.
 """
+import contextlib
 import json
 import os
 import pathlib
@@ -26,6 +27,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCHEMA_PATH = REPO_ROOT / "SQL" / "database.sql"
 
 DB_READY_TIMEOUT_SECONDS = 180
+INJECTED_TRIGGER_PREFIX = "test_injected_failure_"
 
 
 def pytest_collection_modifyitems(items):
@@ -167,6 +169,31 @@ class Database:
     def add_user(self, clerk_user_id, username="someone"):
         self.execute("INSERT INTO users (clerk_user_id, username) VALUES (%s, %s)", (clerk_user_id, username))
 
+    @contextlib.contextmanager
+    def failing_inserts(self, table, when="TRUE"):
+        """Makes MySQL reject inserts into `table` (optionally only rows matching the SQL
+        condition `when`, which can refer to NEW.<column>) until the block exits.
+
+        Use this to force a server error. It's a real database failure, so it stays a 500
+        however strictly the app validates its input, unlike forcing one with bad input.
+        """
+        name = f"{INJECTED_TRIGGER_PREFIX}{table}"
+        self.execute(
+            f"CREATE TRIGGER {name} BEFORE INSERT ON {table} FOR EACH ROW "
+            f"BEGIN IF {when} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'injected test failure'; END IF; END"
+        )
+        try:
+            yield
+        finally:
+            self.execute(f"DROP TRIGGER IF EXISTS {name}")
+
+    def drop_injected_triggers(self):
+        for row in self.rows(
+            "SELECT trigger_name AS name FROM information_schema.triggers WHERE trigger_schema = %s AND trigger_name LIKE %s",
+            (TEST_DATABASE, INJECTED_TRIGGER_PREFIX + "%"),
+        ):
+            self.execute(f"DROP TRIGGER {row['name']}")
+
 
 @pytest.fixture(scope="session")
 def _db_connection(test_db_config):
@@ -186,9 +213,11 @@ def test_db_path(test_db_config, tmp_path):
 @pytest.fixture
 def db(_db_connection, test_db_path, monkeypatch, never_touch_the_dev_database):
     """An empty test database, with the app configured to use it."""
+    database = Database(_db_connection)
+    database.drop_injected_triggers()  # in case an earlier run was killed mid-test
     truncate_all(_db_connection)
     monkeypatch.setattr(base_worker_module, "_LOCAL_CONFIG_PATH", test_db_path)
-    return Database(_db_connection)
+    return database
 
 
 class UserClient:

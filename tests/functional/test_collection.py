@@ -94,16 +94,17 @@ def test_exactly_one_full_page_has_no_next_page(user_a):  # F-COL-13
 def test_bulk_add_sorts_items_into_buckets(user_a, db):  # F-COL-14
     add(user_a, original_api_id="existing")
     existing_id = int(collection(user_a)["data"][0]["id"])
-    response = user_a.put("/collection/items", json=[
-        item_payload(original_api_id="new"),
-        item_payload(original_api_id="existing"),
-        item_payload(original_api_id="invalid", media_type="book", **{"title": "Bad"}) | {"media_type": "not_a_type"},
-    ])
+    with db.failing_inserts("items", when="NEW.original_api_id = 'fails'"):
+        response = user_a.put("/collection/items", json=[
+            item_payload(original_api_id="new"),
+            item_payload(original_api_id="existing"),
+            item_payload(original_api_id="fails"),
+        ])
     data = response.get_json()["data"]
     assert response.status_code == 200
     assert data["already_existed"] == [existing_id]
     assert len(data["added"]) == 1
-    assert [failure["item"]["original_api_id"] for failure in data["failed"]] == ["invalid"]
+    assert [failure["item"]["original_api_id"] for failure in data["failed"]] == ["fails"]
     assert db.count("collection_items") == 2
 
 
@@ -175,14 +176,22 @@ def test_album_tracks_come_back_in_track_order(user_a):  # F-COL-20
 
 
 def test_failure_partway_leaves_no_rows_and_retry_succeeds(user_a, db):  # F-COL-21
-    too_long_genre = "g" * 65
-    response = add(user_a, genres=["Fine", too_long_genre])
+    # books is the last insert in the transaction, so items, creators and genres are already written
+    with db.failing_inserts("books"):
+        response = add(user_a, genres=["Fine"])
     assert response.status_code == 500
     for table in ("items", "books", "creators", "item_creators", "genres", "item_genres", "collection_items"):
         assert db.count(table) == 0, table
 
     assert add(user_a, genres=["Fine"]).status_code == 200
     assert db.count("books") == 1
+
+
+@pytest.mark.xfail(reason="B17: genre names over 64 characters aren't validated, so they fail as a 500")
+def test_overlong_genre_is_rejected_before_writing(user_a, db):  # F-COL-21
+    response = add(user_a, genres=["Fine", "g" * 65])
+    assert response.status_code == 400
+    assert db.count("items") == 0
 
 
 @pytest.mark.parametrize("title", ["進撃の巨人", "Café 🎲 Noir"])
@@ -212,7 +221,25 @@ def test_user_without_a_row_gets_a_404(client_as, db):  # F-COL-25
     assert db.count("collection_items") == 0
 
 
-def test_db_failure_doesnt_leak_a_traceback(user_a):  # F-COL-26
-    response = add(user_a, release_year="not a year")
+@pytest.mark.xfail(reason="B18: a token with no users row is a 500")
+def test_user_without_a_row_gets_a_404_reading_the_collection(client_as, db):  # F-COL-25
+    assert client_as("not_in_users").get("/collection").status_code == 404
+
+
+def test_db_failure_doesnt_leak_a_traceback(user_a, db):  # F-COL-26
+    with db.failing_inserts("items"):
+        response = add(user_a)
     assert response.status_code == 500
     assert "Traceback" not in response.get_data(as_text=True)
+
+
+@pytest.mark.xfail(reason="B23: a release_year that isn't a number isn't validated, so it fails as a 500")
+def test_non_numeric_release_year_is_a_400(user_a, db):  # F-COL-27
+    assert add(user_a, release_year="not a year").status_code == 400
+    assert db.count("items") == 0
+
+
+@pytest.mark.xfail(reason="B24: an unknown media_type isn't validated, so it fails as a 500")
+def test_unknown_media_type_is_a_400(user_a, db):  # F-COL-28
+    assert user_a.put("/collection/item", json=item_payload() | {"media_type": "not_a_type"}).status_code == 400
+    assert db.count("items") == 0
