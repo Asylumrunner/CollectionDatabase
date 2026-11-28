@@ -21,6 +21,7 @@ import logging
 configure_logging()
 
 app = flask.Flask(__name__)
+
 # Browsers hide non-standard response headers from cross-origin JavaScript unless they're exposed,
 # so the frontend can only read Request-Id (to report it with an error) if it's listed here
 CORS(app, expose_headers=["Request-Id"])
