@@ -4,27 +4,11 @@ Known gaps and problems in the test suite, roughly in the order they're worth fi
 
 ## Conventions to keep
 
-The suite already follows these rules. New tests should too:
+The rules every test follows are listed in [tests/TEST_PLAN.md](tests/TEST_PLAN.md#rules-every-test-follows). New tests should follow them too.
 
-* **Known bugs are strict xfails.** Mark them `@pytest.mark.xfail(reason="B#: …")`, describing the *correct* behaviour. `xfail_strict = true` in [pytest.ini](pytest.ini) turns a fix into an `XPASS(strict)` failure, which is the reminder to remove the marker.
-* **A fixture error on an xfail test counts as a failure.** The hook in [tests/conftest.py](tests/conftest.py) does this, so tests that never ran (say, because Docker is down) can't pass as expected failures.
-* **The unit tier is fully offline.** `pytest_socket` blocks the network, `responses` stubs HTTP, and `FakeDB` stands in for MySQL.
-* **The functional tier only touches `collection_test`.** It only connects to localhost (or `TEST_DB_HOST`), and `assert_test_database` runs before any truncate.
-* **Real secrets are never loaded.** A fake `Workers.secrets` module is installed before any app code is imported.
-* **Auth runs for real in functional tests.** Only Clerk's signing-key (JWKS) download is stubbed. Tokens are real RS256 JWTs, and webhooks carry real Svix signatures.
+## 1. Passing tests assert buggy behaviour (fixed)
 
-## 1. Passing tests assert buggy behaviour
-
-**Priority: high**
-
-Several passing tests rely on behaviour that known bugs cause. When those bugs are fixed, these tests go red, so a fix breaks tests that aren't marked for it. That undoes the point of strict xfails.
-
-* [tests/functional/test_resilience.py:40](tests/functional/test_resilience.py#L40) (`test_failing_requests_dont_leak_connections`) requires `GET /collection` to return **500** for a user with no `users` row. But `test_user_without_a_row_gets_a_404` in [tests/functional/test_collection.py](tests/functional/test_collection.py) is the B18 xfail, which says that case should be **404**. These two contradict each other.
-* The same test, at [lines 38-39](tests/functional/test_resilience.py#L38-L39), requires 500 for `release_year="not a year"` and for an unknown `media_type`. With input validation in place, both should be 400s.
-* `test_db_failure_doesnt_leak_a_traceback` in [tests/functional/test_collection.py](tests/functional/test_collection.py) also uses `release_year="not a year"` to force a 500.
-* `test_failure_partway_leaves_no_rows_and_retry_succeeds` (in the same file) uses a 65-character genre to force a failure partway through a write. That only works while lengths aren't validated (the B17 family). Once they are, the request is rejected before anything is written, and the rollback path goes untested without anyone noticing.
-
-**Suggested fix:** trigger 500s with failures the app should always treat as server errors, not with invalid input. For example, have the database drop partway through the request, or monkeypatch a worker method so it raises. Keep separate tests for what invalid input *should* return, marked xfail against the bug they depend on.
+Several passing tests used invalid input (`release_year="not a year"`, an unknown `media_type`, a 65-character genre, a user with no `users` row) to force 500s, so fixing those bugs would have broken them. They now fail the database with injected triggers instead, or patch `resolve_user_id` to raise a lost-connection error. The connection-leak test now covers a failure on the first write, one partway through, one in the second transaction, and one on a read. Breaking connection cleanup or the rollback makes these tests fail, so they still catch what they're for. What invalid input should return is covered by new xfails: B18 on `GET /collection`, B17 for genre length, and the new B23 and B24.
 
 ## 2. No CI
 
@@ -34,42 +18,13 @@ Nothing runs the tests automatically. There's no `.github/` directory and no oth
 
 **Suggested fix:** add a GitHub Actions workflow. Run the unit tier on every push and the functional tier on pull requests. GitHub's Ubuntu runners have Docker, so the testcontainers path works there as is. Run it on the Python version picked in gap 4.
 
-## 3. Open bugs tracked only as xfails, with no registry
+## 3. Open bugs (registry done, bugs still open)
 
 **Priority: high (these are app bugs, not test gaps)**
 
-Twenty-two known bugs are tracked as 46 xfailed tests. Tests cite bug IDs (`B19e`) and test IDs (`U-ITEM-3`, `F-RES-4`), and one comment mentions "the plan's first draft", but nothing in the repo defines these IDs. Today the xfail reason strings are the only list (`python -m pytest -rx`). B1, B4, B6, B8, B9, B15 and B21 don't appear anywhere, so it's unclear whether they were fixed or dropped.
+The registry now exists. [tests/TEST_PLAN.md](tests/TEST_PLAN.md) defines every test ID and bug ID, lists the 22 open bugs with their priority and the test cases covering them, and records the fixed ones (B5, B13, B16, B20). It also lists the IDs nothing records (B1, B4, B6, B8, B9, B15, B19a, B21). The bug with no ID is now B25.
 
-The open bugs, from the xfail reasons:
-
-| Bug | Problem | Where it's tested |
-|---|---|---|
-| **B5** | **Any non-empty `SKIP_AUTH`, including `false` or `0`, disables authentication. This is a security bug.** | unit `test_auth.py`, functional `test_auth.py` |
-| **B20** | An IGDB token failure at import takes down the whole API, not just video game search | functional `test_resilience.py` |
-| **B16** | Adding to a list that doesn't exist creates the catalog item before list ownership is checked | functional `test_lists.py` |
-| B2 | On a cold pool, `check_item` reads the media-type mappings before they're loaded, so an existing item looks new | unit `test_item_worker.py`, functional `test_resilience.py` |
-| B3 | The pool is marked initialized before the mappings load, so a failed load is never retried (also gap 2 in [LOGGING_GAPS.md](LOGGING_GAPS.md)) | unit `test_base_worker.py` |
-| B14 | Pool state is assigned to `cls`, so each worker subclass builds its own pool instead of sharing one | unit `test_base_worker.py` |
-| B7 | `created_by` isn't validated, so a string is iterated one character at a time | unit `test_routes.py` |
-| (none) | Non-dict elements in a bulk request aren't validated, so the `TypeError` becomes a 500 | unit `test_routes.py` |
-| B10 | A page number below 1 isn't rejected, becomes a negative `OFFSET` and fails as a SQL error | unit `test_routes.py`, functional `test_lists.py` |
-| B11 | A bulk add where every item fails still reports `passed=True`, and the same item twice in one request violates the primary key | unit `test_item_worker.py`, functional `test_collection.py` |
-| B12 | Null first and last names produce the username `'None None'` | unit `test_routes.py`, functional `test_webhooks.py` |
-| B17 | Summaries over 1024 characters fail with a 500 (BoardGameGeek descriptions can be longer). List names aren't validated: too long is a 500 and blank is accepted | functional `test_collection.py`, `test_lists.py`, `test_search.py` |
-| B18 | A valid token with no `users` row is a 500 instead of a 404 | functional `test_collection.py` |
-| B19b | A null TMDB `poster_path` is formatted into the image URL | unit `test_search_lookups.py` |
-| B19c | An empty TMDB `release_date` becomes an empty-string year, which the SMALLINT column rejects | unit `test_search_lookups.py`, functional `test_search.py` |
-| B19d | Anime with no English title get a null title | unit `test_search_lookups.py` |
-| B19e | RPG results are plain dicts rather than `Item`s (no xfail; the tests read either shape) | unit `test_search_lookups.py` |
-| B19f | An IGDB game with no release date is reported as 1970 (1969 in US time zones) | unit `test_search_lookups.py` |
-| B19g | `next_page` keeps incrementing when a search returns no results, for all seven media types | unit `test_search_lookups.py` |
-| B19h | BoardGameGeek lookups ignore the page, so every page is identical | unit `test_search_lookups.py` |
-| B19i | One malformed BoardGameGeek or RPGGeek record fails the whole search | unit `test_search_lookups.py` |
-| B22 | The installed Discogs client's `Master` model has no year or notes, so albums lose both | functional `test_search.py` |
-
-B13 (raw database messages, which can contain user values, being logged) seems to be fixed: `test_raw_database_messages_are_not_logged` in [tests/unit/test_base_worker.py](tests/unit/test_base_worker.py) passes.
-
-**Suggested fix:** fix B5 first, then B20 and B16. Either commit the original test plan or keep this table up to date as the bug registry, and record what happened to the missing IDs.
+The three most urgent bugs (B5, B20, B16) are fixed. What's left is the rest of the registry. **Suggested fix:** work through the Medium bugs next, starting with B2 and B3 (both in pool startup) and B17 (lengths, which also cause 500s partway through writes).
 
 ## 4. Tests run on a different Python version from deployment
 
