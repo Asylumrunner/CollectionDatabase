@@ -89,7 +89,6 @@ def test_cold_start_re_adding_an_existing_item(user_a, fresh_pools):  # F-RES-4
     assert response.get_json()["data"]["already_exists"] is True
 
 
-@pytest.mark.xfail(reason="B20: an IGDB token failure at import takes down the entire API")
 def test_twitch_outage_at_startup_only_affects_search(monkeypatch):  # F-RES-5
     module = import_api_with_twitch_down()
     monkeypatch.setenv("SKIP_AUTH", "true")
@@ -98,7 +97,6 @@ def test_twitch_outage_at_startup_only_affects_search(monkeypatch):  # F-RES-5
     assert client.get("/search/dune?media_type=video_game").status_code == 500
 
 
-@pytest.mark.xfail(reason="B20: an IGDB token failure at import takes down the entire API")
 def test_twitch_outage_at_startup_leaves_db_routes_working(db, monkeypatch):  # F-RES-5
     module = import_api_with_twitch_down()
     db.add_user("user_a")
