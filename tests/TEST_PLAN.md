@@ -76,7 +76,7 @@ IDs are never reused or renumbered. A new case takes the next free number in its
 
 ## Bug registry
 
-Bugs found by the suite and not yet fixed. Each one is covered by at least one strict xfail, except B19e (see its notes). **Priority** is a suggestion: the November 2026 review ranked B5, B20 and B16 as most urgent, and the rest are graded by impact on users.
+Bugs found by the suite and not yet fixed. Each one is covered by at least one strict xfail, except B19e (see its notes). **Priority** is a suggestion: the November 2026 review ranked B5, B20 and B16 as most urgent (all three are now fixed), and the rest are graded by impact on users.
 
 The next free ID is **B26**. The B19 family (B19b to B19i) covers search lookups mishandling upstream data. New bugs of that kind take the next letter, starting at B19j.
 
@@ -84,7 +84,6 @@ The next free ID is **B26**. The B19 family (B19b to B19i) covers search lookups
 
 | Bug | Priority | Problem | Correct behaviour | Test cases |
 |---|---|---|---|---|
-| **B16** | High | Adding to a list that doesn't exist, or that someone else owns, creates the catalog item before checking list ownership | Ownership is checked first, and nothing is written | F-LST-15 |
 | B2 | Medium | On a cold pool, `check_item` reads the media-type mappings before they're loaded, so an existing item looks new | The pool, and its mappings, are ready before the lookup | U-ITEM-3, F-RES-4 |
 | B3 | Medium | The pool is marked initialized before the mappings load, so a failed load is never retried | A failed mapping load is retried on the next request. Also gap 2 in [LOGGING_GAPS.md](../LOGGING_GAPS.md) | U-BASE-8 |
 | B11 | Medium | A bulk add where every item fails still reports `passed=True`, and the same item twice in one request violates the primary key | All failing reports failure, and repeats are collapsed | U-ITEM-29, U-ITEM-30, F-COL-16 |
@@ -111,13 +110,17 @@ The next free ID is **B26**. The B19 family (B19b to B19i) covers search lookups
 
 * **B19e has no xfail.** The RPG tests read either shape, so they keep passing once it's fixed, and nothing flags the fix. When you fix it, make U-RPG-2 require an `Item`, then mark B19e fixed here.
 * **F-COL-21 is split.** A passing test forces a mid-write failure with an injected trigger to check the rollback, and a separate B17 xfail checks that an overlong genre is a 400. So the rollback stays tested once B17 is fixed.
+* **B16 leaves a narrow race.** Ownership is checked before the catalog write, and `add_item_to_list` checks it again. If the owner deletes the list between those two checks, the catalog item is still written and the request is a 404. The leftover is an unlinked catalog row, which is harmless, and closing the gap would mean one transaction across `ItemWorker` and `ListWorker`. Keep the second check: it's what U-API-11's add-to-list case covers.
 * **B13 depends on a race.** It can only be triggered through the API by a duplicate-key race, so it's tested at the unit level (U-BASE-17), not through F-RES-6.
 
 ### Fixed
 
 | Bug | Problem | Evidence |
 |---|---|---|
+| B5 | Any non-empty `SKIP_AUTH`, including `false` or `0`, disabled authentication (security) | U-AUTH-2, F-AUTH-9 pass |
 | B13 | Raw database messages, which can contain user values, were logged | U-BASE-17 (`test_raw_database_messages_are_not_logged`) passes |
+| B16 | Adding to a list that didn't exist, or that someone else owned, created the catalog item before checking list ownership | F-LST-15, F-LST-19, U-API-28 and U-LIST-16 pass. See the race note under **Open** |
+| B20 | An IGDB token failure at import took down the whole API, not just video game search | F-RES-5 and U-SD-7 pass |
 
 ### IDs with no record
 
@@ -158,13 +161,14 @@ Status is **Pass** unless an xfail is listed.
 | U-API-25 | Every response carries a request ID that's readable cross-origin | Pass |
 | U-API-26 | Each request logs one summary line, including unmatched routes as 404s | Pass |
 | U-API-27 | Unhandled exceptions are logged and summarized | Pass |
+| U-API-28 | Adding to a list checks ownership before writing anything: not owned is a 404 and a failed check is a 500, and neither reaches the catalog or the list | Pass |
 
 ### Authentication (U-AUTH)
 
 | ID | Checks | Status |
 |---|---|---|
 | U-AUTH-1 | `SKIP_AUTH` returns `DEV_USER_ID`, or a default user | Pass |
-| U-AUTH-2 | An empty `SKIP_AUTH` enforces auth, and so do `false` and `0` | xfail B5 (`false`, `0`) |
+| U-AUTH-2 | An empty `SKIP_AUTH` enforces auth, and so do `false` and `0` | Pass |
 | U-AUTH-3 | A signed-in request returns the token's subject | Pass |
 | U-AUTH-4 | Signed-out requests and unsigned payloads get a clear message | Pass |
 | U-AUTH-5 | Clerk errors become a standard 401 | Pass |
@@ -266,6 +270,7 @@ Status is **Pass** unless an xfail is listed.
 | U-LIST-13 | Renaming a missing list is reported. Renaming to the current name still succeeds | Pass |
 | U-LIST-14 | Renaming only updates the caller's list | Pass |
 | U-LIST-15 | Every step of every method reports the step that failed, and steps that write roll back | Pass |
+| U-LIST-16 | `confirm_list_ownership` finds the caller's list, and reports a missing or unowned list as not found | Pass |
 
 ### Users (U-USER)
 
@@ -300,7 +305,7 @@ Status is **Pass** unless an xfail is listed.
 | U-SD-4 | A crashing lookup is logged and propagates | Pass |
 | U-SD-5 | Search results are logged correctly for each outcome | Pass |
 | U-SD-6 | Startup fetches an IGDB token and sets the headers | Pass |
-| U-SD-7 | Startup raises on bad IGDB credentials | Pass |
+| U-SD-7 | Bad IGDB credentials at startup don't raise, and mark the token as missing | Pass |
 | U-SD-8 | An expired IGDB token is refreshed before searching | Pass |
 | U-SD-9 | IGDB credentials are sent in the body, not the URL | Pass |
 
@@ -389,7 +394,7 @@ Status is **Pass** unless an xfail is listed.
 | F-AUTH-6 | One user's token can't read another user's data | Pass |
 | F-AUTH-7 | The no-token message reads as an auth failure | Pass |
 | F-AUTH-8 | A valid token with malformed JSON is a 400 | Pass |
-| F-AUTH-9 | `SKIP_AUTH=false` still requires a token | xfail B5 |
+| F-AUTH-9 | `SKIP_AUTH=false` still requires a token | Pass |
 
 ### Collection (F-COL)
 
@@ -436,10 +441,11 @@ Status is **Pass** unless an xfail is listed.
 | F-LST-12 | Other users can't touch a list | Pass |
 | F-LST-13 | "Lists containing this item" shows only the caller's lists | Pass |
 | F-LST-14 | Renaming someone else's list, or a missing one, is a 404 and changes nothing | Pass |
-| F-LST-15 | Adding to a missing list creates nothing | xfail B16 |
+| F-LST-15 | Adding to a missing list is a 404 and creates nothing | Pass |
 | F-LST-16 | A list name at the 64-character limit is accepted | Pass |
 | F-LST-17 | Too-long, empty and blank list names are a 400 | xfail B17 |
 | F-LST-18 | Page 0 is a 400, on the collection and on a list | xfail B10 |
+| F-LST-19 | Adding to someone else's list is a 404 and creates nothing | Pass |
 
 ### Webhooks (F-WH)
 
@@ -479,7 +485,7 @@ Status is **Pass** unless an xfail is listed.
 | F-RES-2 | Pool exhaustion fails fast with a 500 and recovers | Pass |
 | F-RES-3 | An unreachable database fails cleanly and recovers | Pass |
 | F-RES-4 | After a cold start, re-adding an existing item is reported as already existing | xfail B2 |
-| F-RES-5 | A Twitch outage at startup only affects video game search |
+| F-RES-5 | A Twitch outage at startup only affects video game search | Pass |
 | F-RES-6 | Logs contain no Clerk IDs, emails or list names, across a user's lifecycle including failures | Pass |
 
 ### Schema and end to end (F-DB, F-E2E)

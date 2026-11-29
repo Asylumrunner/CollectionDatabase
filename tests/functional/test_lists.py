@@ -168,10 +168,16 @@ def test_renaming_someone_elses_list_doesnt_change_it(user_a, user_b):  # F-LST-
     assert user_a.get("/lists/names").get_json()["data"][0]["list_name"] == "Original"
 
 
-@pytest.mark.xfail(reason="B16: the catalog item is created before list ownership is checked")
 def test_adding_to_a_missing_list_creates_nothing(user_a, db):  # F-LST-15
     assert add_to_list(user_a, 999999).status_code == 404
     assert db.count("items") == 0
+
+
+def test_adding_to_someone_elses_list_creates_nothing(user_a, user_b, db):  # F-LST-19
+    list_id = create_list(user_a)
+    assert add_to_list(user_b, list_id).status_code == 404
+    assert db.count("items") == 0
+    assert db.count("list_items") == 0
 
 
 def test_list_name_at_the_limit_is_accepted(user_a):  # F-LST-16

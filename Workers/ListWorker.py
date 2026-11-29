@@ -59,7 +59,29 @@ class ListWorker(BaseWorker):
         except Exception as e:
             logger.error(f"Failed to get list: list_id={list_id} page={page} step={current_step} duration_ms={(time.perf_counter() - start) * 1000:.0f} {self._error_log_fields(e)}")
             return self._failure_response(e, "get_list", current_step, user_id=user_id, list_id=list_id, page=page)
-        
+
+    def confirm_list_ownership(self, user_id, list_id):
+        start = time.perf_counter()
+        current_step = None
+        try:
+            with self.get_cursor_context(dictionary=True) as cursor:
+                # This gets called from outside of ListWorker, so always take in the Clerk user_id and convert
+                current_step = "resolve_user_id"
+                internal_user_id = resolve_user_id(cursor, user_id)
+
+                current_step = "verify_list_ownership"
+                cursor.execute(
+                    "SELECT list_id FROM user_lists WHERE list_id = %s AND user_id = %s",
+                    (list_id, internal_user_id)
+                )
+                if not cursor.fetchone():
+                    logger.warning(f"List not found for user: list_id={list_id} duration_ms={(time.perf_counter() - start) * 1000:.0f}")
+                    return {"passed": True, "not_found": True}
+                return {"passed": True, "not_found": False}
+
+        except Exception as e:
+            logger.error(f"Failed to confirm list ownership: step={current_step} duration_ms={(time.perf_counter() - start) * 1000:.0f} {self._error_log_fields(e)}")
+            return self._failure_response(e, "confirm_list_ownership", current_step, user_id=user_id, list_id=list_id)
 
     def get_list_names(self, user_id):
         start = time.perf_counter()

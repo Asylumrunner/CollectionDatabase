@@ -39,10 +39,15 @@ def send(client, method, path, body=None):
     return client.open(path, method=method, json=body) if body is not None else client.open(path, method=method)
 
 
-def stub_success(mock_workers, worker, method, result):
-    getattr(mock_workers[worker], method).return_value = result
-    # PUT /lists/<id>/item adds the catalog item first
+def stub_add_to_list_steps(mock_workers):
+    # PUT /lists/<id>/item checks list ownership, then adds the catalog item, then adds it to the list
+    mock_workers["LIST"].confirm_list_ownership.return_value = OK
     mock_workers["ITEM"].add_item.return_value = {"passed": True, "Item": SimpleNamespace(id="9")}
+
+
+def stub_success(mock_workers, worker, method, result):
+    stub_add_to_list_steps(mock_workers)
+    getattr(mock_workers[worker], method).return_value = result
 
 
 def test_create_response_shape(api_module):  # U-API-1
@@ -159,8 +164,22 @@ def test_worker_failure_is_a_500(client, mock_workers, method, path, body, worke
 
 
 def test_catalog_failure_on_add_to_list_is_a_500_and_skips_the_list(client, mock_workers):  # U-API-10
+    stub_add_to_list_steps(mock_workers)
     mock_workers["ITEM"].add_item.return_value = {"passed": False, "exception": "boom"}
     assert client.put("/lists/3/item", json=ITEM).status_code == 500
+    mock_workers["LIST"].add_item_to_list.assert_not_called()
+
+
+@pytest.mark.parametrize("ownership, status", [
+    ({"passed": True, "not_found": True}, 404),
+    ({"passed": False, "exception": "boom"}, 500),
+], ids=["not_owned", "check_failed"])
+def test_add_to_list_checks_ownership_before_writing(client, mock_workers, ownership, status):  # U-API-28
+    stub_add_to_list_steps(mock_workers)
+    mock_workers["LIST"].confirm_list_ownership.return_value = ownership
+    assert client.put("/lists/3/item", json=ITEM).status_code == status
+    mock_workers["LIST"].confirm_list_ownership.assert_called_once_with("user_1", 3)
+    mock_workers["ITEM"].add_item.assert_not_called()
     mock_workers["LIST"].add_item_to_list.assert_not_called()
 
 

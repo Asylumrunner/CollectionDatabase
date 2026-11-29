@@ -243,6 +243,12 @@ def add_item_to_list(list_id, user_id=None):
     if missing_fields:
         return create_response(False, 400, None, [], f"Missing required fields: {', '.join(missing_fields)}")
 
+    list_ownership_result = workers['LIST'].confirm_list_ownership(user_id, list_id)
+    if not list_ownership_result['passed']:
+        return worker_failure(list_ownership_result)
+    elif list_ownership_result.get('not_found', True):
+        return respond(list_ownership_result, not_found_msg="List not found")
+
     item = item_from_payload(data)
 
     add_item_result = workers['ITEM'].add_item(item)

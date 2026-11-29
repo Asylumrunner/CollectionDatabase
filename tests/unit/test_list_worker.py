@@ -145,6 +145,19 @@ def test_rename_updates_only_the_callers_list(list_worker, db):  # U-LIST-14
     assert db.count("commit") == 1
 
 
+def test_confirm_list_ownership_finds_the_callers_list(list_worker, db):  # U-LIST-16
+    _owned(db)
+    assert list_worker.confirm_list_ownership("clerk_1", 3) == {"passed": True, "not_found": False}
+    assert db.params(OWNS_LIST) == [(3, 7)]
+    assert db.count("commit") == 0
+
+
+def test_confirm_list_ownership_reports_a_missing_or_unowned_list(list_worker, db):  # U-LIST-16
+    # The query is scoped to the caller, so someone else's list and a missing one look the same
+    assert list_worker.confirm_list_ownership("clerk_1", 3) == {"passed": True, "not_found": True}
+    assert db.params(OWNS_LIST) == [(3, 7)]
+
+
 RESOLVE = "SELECT user_id FROM users"
 
 
@@ -173,6 +186,8 @@ RESOLVE = "SELECT user_id FROM users"
     ("delete_list", (3,), "DELETE FROM user_lists", "delete_list", True),
     ("change_list_name", (3, "Name"), RESOLVE, "resolve_user_id", True),
     ("change_list_name", (3, "Name"), "UPDATE user_lists", "rename_list", True),
+    ("confirm_list_ownership", (3,), RESOLVE, "resolve_user_id", False),
+    ("confirm_list_ownership", (3,), OWNS_LIST, "verify_list_ownership", False),
 ])
 def test_failures_report_their_step(list_worker, db, method, args, failing_statement, step, writes):  # U-LIST-15
     _owned(db)
