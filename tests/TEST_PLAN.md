@@ -4,12 +4,12 @@ This is the list of every test case in the suite and every known bug, and the ru
 
 How to run the tests is in the [README](../README.md#running-tests). Known weaknesses of the suite itself are in [TESTING_GAPS.md](../TESTING_GAPS.md).
 
-**At a glance (November 2026):** 620 test cases. 570 pass, and 50 are strict xfails covering 23 open bugs. One more open bug, B19e, has no xfail.
+**At a glance (November 2026):** 627 test cases. 583 pass, and 44 are strict xfails covering 21 open bugs. One more open bug, B19e, has no xfail.
 
 | Tier | Cases | Pass | xfail |
 |---|---|---|---|
-| Unit (`tests/unit`) | 463 | 435 | 28 |
-| Functional (`tests/functional`) | 157 | 135 | 22 |
+| Unit (`tests/unit`) | 469 | 443 | 26 |
+| Functional (`tests/functional`) | 158 | 140 | 18 |
 
 ## Contents
 
