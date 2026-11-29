@@ -84,7 +84,6 @@ The next free ID is **B26**. The B19 family (B19b to B19i) covers search lookups
 
 | Bug | Priority | Problem | Correct behaviour | Test cases |
 |---|---|---|---|---|
-| **B5** | **Critical (security)** | Any non-empty `SKIP_AUTH`, including `false` or `0`, disables authentication | Only an explicit truthy value bypasses auth | U-AUTH-2, F-AUTH-9 |
 | **B20** | High | Fetching the IGDB token at import fails if Twitch is down, and that takes down the whole API | Only video game search fails, and everything else keeps working | F-RES-5 |
 | **B16** | High | Adding to a list that doesn't exist, or that someone else owns, creates the catalog item before checking list ownership | Ownership is checked first, and nothing is written | F-LST-15 |
 | B2 | Medium | On a cold pool, `check_item` reads the media-type mappings before they're loaded, so an existing item looks new | The pool, and its mappings, are ready before the lookup | U-ITEM-3, F-RES-4 |

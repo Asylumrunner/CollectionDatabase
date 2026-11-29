@@ -23,7 +23,7 @@ class NotAuthenticated(Exception):
 
 
 def is_signed_in(request):
-    if os.environ.get('SKIP_AUTH'):
+    if os.environ.get('SKIP_AUTH') and os.environ.get('SKIP_AUTH') == "true":
         _warn_auth_skipped()
         return os.environ.get('DEV_USER_ID', 'test_user_dev')
 

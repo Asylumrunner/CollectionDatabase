@@ -117,7 +117,6 @@ def test_valid_token_with_malformed_json_is_a_400(anonymous):  # F-AUTH-8
     assert response.status_code == 400
 
 
-@pytest.mark.xfail(reason="B5: any non-empty SKIP_AUTH disables authentication")
 def test_skip_auth_false_still_requires_a_token(anonymous, monkeypatch):  # F-AUTH-9
     monkeypatch.setenv("SKIP_AUTH", "false")
     assert anonymous.get("/collection").status_code == 401

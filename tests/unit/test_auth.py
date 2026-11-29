@@ -55,7 +55,6 @@ def test_empty_skip_auth_enforces_auth(monkeypatch, clerk_state):  # U-AUTH-2
         auth.is_signed_in(mock.Mock())
 
 
-@pytest.mark.xfail(reason="B5: any non-empty SKIP_AUTH disables authentication")
 @pytest.mark.parametrize("value", ["false", "0"])
 def test_false_skip_auth_values_enforce_auth(monkeypatch, clerk_state, value):  # U-AUTH-2
     monkeypatch.setenv("SKIP_AUTH", value)
