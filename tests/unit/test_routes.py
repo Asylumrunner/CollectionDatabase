@@ -206,7 +206,7 @@ def test_wrong_content_type_is_a_415(client):  # U-API-14
     assert client.put("/collection/item", data="x", content_type="text/plain").status_code == 415
 
 
-@pytest.mark.xfail(reason="non-dict bulk elements are not validated, so the TypeError becomes a 500")
+@pytest.mark.xfail(reason="B25: non-dict bulk elements are not validated, so the TypeError becomes a 500")
 def test_non_dict_bulk_element_is_a_400(client):  # U-API-14
     assert client.put("/collection/items", json=[1]).status_code == 400
 

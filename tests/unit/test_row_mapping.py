@@ -49,7 +49,7 @@ def test_null_aggregates_map_to_their_empty_values(mapper):  # U-ROW-9
     assert item.tracklist is None
 
 
-def test_creators_and_genres_are_parsed_from_json(mapper):
+def test_creators_and_genres_are_parsed_from_json(mapper):  # U-ROW-9
     item = mapper._row_to_item(view_row(creators='["A", "B"]', genres='["Jazz"]'))
     assert item.created_by == ["A", "B"]
     assert item.genres == ["Jazz"]
