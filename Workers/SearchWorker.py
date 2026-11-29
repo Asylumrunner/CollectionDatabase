@@ -63,7 +63,7 @@ class SearchWorker(BaseWorker):
             logging.info("IGDB access token fetched successfully.")
         except Exception as e:
             logging.error(f"Failed to fetch IGDB access token during SearchWorker init: {e}", exc_info=True)
-            raise
+            self.IGDB_Token_Missing = True
 
         super().__init__()
 
@@ -84,10 +84,13 @@ class SearchWorker(BaseWorker):
             "Authorization": f"Bearer {self.IGDB_Access_Token}",
         }
 
+        self.IGDB_Token_Missing = False
+
     def refresh_IGDB_Access_Token_if_expiring(self):
         token_age = (datetime.now() - self.IGDB_Token_Last_Set).total_seconds()
-        if token_age >= self.IGDB_Time_Until_Token_Refresh - self.IGDB_TOKEN_REFRESH_MARGIN:
-            logging.info("IGDB access token is expiring, fetching a new one...")
+        if self.IGDB_Token_Missing or token_age >= self.IGDB_Time_Until_Token_Refresh - self.IGDB_TOKEN_REFRESH_MARGIN:
+            reason_string = "missing" if self.IGDB_Token_Missing else "expiring"
+            logging.info(f"IGDB access token is {reason_string}, fetching a new one...")
             self.get_IGDB_Access_Token()
 
     def search_item(self, name, media_type, pagination_key=None, search_options=None):

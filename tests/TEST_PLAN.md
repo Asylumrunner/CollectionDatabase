@@ -84,7 +84,6 @@ The next free ID is **B26**. The B19 family (B19b to B19i) covers search lookups
 
 | Bug | Priority | Problem | Correct behaviour | Test cases |
 |---|---|---|---|---|
-| **B20** | High | Fetching the IGDB token at import fails if Twitch is down, and that takes down the whole API | Only video game search fails, and everything else keeps working | F-RES-5 |
 | **B16** | High | Adding to a list that doesn't exist, or that someone else owns, creates the catalog item before checking list ownership | Ownership is checked first, and nothing is written | F-LST-15 |
 | B2 | Medium | On a cold pool, `check_item` reads the media-type mappings before they're loaded, so an existing item looks new | The pool, and its mappings, are ready before the lookup | U-ITEM-3, F-RES-4 |
 | B3 | Medium | The pool is marked initialized before the mappings load, so a failed load is never retried | A failed mapping load is retried on the next request. Also gap 2 in [LOGGING_GAPS.md](../LOGGING_GAPS.md) | U-BASE-8 |
@@ -480,7 +479,7 @@ Status is **Pass** unless an xfail is listed.
 | F-RES-2 | Pool exhaustion fails fast with a 500 and recovers | Pass |
 | F-RES-3 | An unreachable database fails cleanly and recovers | Pass |
 | F-RES-4 | After a cold start, re-adding an existing item is reported as already existing | xfail B2 |
-| F-RES-5 | A Twitch outage at startup only affects video game search | xfail B20 |
+| F-RES-5 | A Twitch outage at startup only affects video game search |
 | F-RES-6 | Logs contain no Clerk IDs, emails or list names, across a user's lifecycle including failures | Pass |
 
 ### Schema and end to end (F-DB, F-E2E)

@@ -65,12 +65,12 @@ def test_init_fetches_a_token_and_sets_headers(search_worker):  # U-SD-6
     }
 
 
-def test_init_raises_on_bad_credentials():  # U-SD-7
+def test_init_passes_on_bad_credentials():  # U-SD-7
     response = mock.Mock()
     response.json.return_value = {"status": 403, "message": "invalid client"}
     with mock.patch("requests.post", return_value=response):
-        with pytest.raises(KeyError):
-            SearchWorker()
+            search_worker = SearchWorker()
+            assert search_worker.IGDB_Token_Missing
 
 
 def test_expired_token_is_refreshed_before_searching(search_worker, rsps):  # U-SD-8
