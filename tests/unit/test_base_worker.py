@@ -44,6 +44,7 @@ def local_config(monkeypatch, tmp_path):
 def initialized_worker(pool):
     worker = ItemWorker()
     worker._pool_initialized = True
+    worker._mappings_loaded = True
     worker._connection_pool = pool
     return worker
 
@@ -108,15 +109,16 @@ def test_media_type_mappings_are_loaded_and_resources_released(pool_class):  # U
     assert pool.events.index("cursor_close") < pool.events.index("close")
 
 
-@pytest.mark.xfail(reason="B3: pool is marked initialized before mappings load, so a failed load never retries")
 def test_failed_mapping_load_is_retried(pool_class):  # U-BASE-8
-    failing = FakeDB().fail_on("FROM media_types", Error(msg="transient"))
-    pool_class.side_effect = [failing, fake_pool()]
+    pool = fake_pool().fail_on("FROM media_types", Error(msg="transient"))
+    pool_class.side_effect = [pool]
     worker = ItemWorker()
     with pytest.raises(Error):
         worker.get_connection()
+    pool.rules.pop(0)  # the transient failure clears
     worker.get_connection()
     assert BaseWorker.media_type_mappings == {"book": 1, "movie": 2}
+    assert pool_class.call_count == 1  # only the mappings were retried, not the pool
 
 
 @pytest.mark.xfail(reason="B14: pool state is assigned to cls, so each worker subclass builds its own pool")

@@ -4,12 +4,12 @@ This is the list of every test case in the suite and every known bug, and the ru
 
 How to run the tests is in the [README](../README.md#running-tests). Known weaknesses of the suite itself are in [TESTING_GAPS.md](../TESTING_GAPS.md).
 
-**At a glance (November 2026):** 627 test cases. 583 pass, and 44 are strict xfails covering 21 open bugs. One more open bug, B19e, has no xfail.
+**At a glance (December 2026):** 627 test cases. 586 pass, and 41 are strict xfails covering 19 open bugs. One more open bug, B19e, has no xfail.
 
 | Tier | Cases | Pass | xfail |
 |---|---|---|---|
-| Unit (`tests/unit`) | 469 | 443 | 26 |
-| Functional (`tests/functional`) | 158 | 140 | 18 |
+| Unit (`tests/unit`) | 469 | 445 | 24 |
+| Functional (`tests/functional`) | 158 | 141 | 17 |
 
 ## Contents
 
@@ -84,8 +84,6 @@ The next free ID is **B26**. The B19 family (B19b to B19i) covers search lookups
 
 | Bug | Priority | Problem | Correct behaviour | Test cases |
 |---|---|---|---|---|
-| B2 | Medium | On a cold pool, `check_item` reads the media-type mappings before they're loaded, so an existing item looks new | The pool, and its mappings, are ready before the lookup | U-ITEM-3, F-RES-4 |
-| B3 | Medium | The pool is marked initialized before the mappings load, so a failed load is never retried | A failed mapping load is retried on the next request. Also gap 2 in [LOGGING_GAPS.md](../LOGGING_GAPS.md) | U-BASE-8 |
 | B11 | Medium | A bulk add where every item fails still reports `passed=True`, and the same item twice in one request violates the primary key | All failing reports failure, and repeats are collapsed | U-ITEM-29, U-ITEM-30, F-COL-16 |
 | B17 | Medium | Lengths aren't validated. Summaries over 1024 characters (BoardGameGeek descriptions can be longer) and genre names over 64 fail with a 500, partway through the write. List names over 64 are a 500, and blank names are accepted | Long summaries are accepted, and overlong or blank names are a 400 before anything is written | F-COL-21, F-COL-24, F-LST-17, F-SRCH-19 |
 | B19c | Medium | An empty TMDB `release_date` becomes an empty-string year, which the SMALLINT column rejects, so the movie can't be saved | No date gives no year (`None`) | U-MOV-6, F-SRCH-20 |
@@ -117,6 +115,8 @@ The next free ID is **B26**. The B19 family (B19b to B19i) covers search lookups
 
 | Bug | Problem | Evidence |
 |---|---|---|
+| B2 | On a cold pool, `check_item` read the media-type mappings before they were loaded, so an existing item looked new and re-adding it was a 500 | U-ITEM-3 and F-RES-4 pass. `check_item` now opens its cursor before reading the mappings, so unknown media types check out a connection but run no query (U-ITEM-1) |
+| B3 | The pool was marked initialized before the mappings loaded, so a failed load was never retried | U-BASE-8 passes. The pool and the mappings have separate flags, so a failed load is retried on the next request without rebuilding the pool |
 | B5 | Any non-empty `SKIP_AUTH`, including `false` or `0`, disabled authentication (security) | U-AUTH-2, F-AUTH-9 pass |
 | B13 | Raw database messages, which can contain user values, were logged | U-BASE-17 (`test_raw_database_messages_are_not_logged`) passes |
 | B16 | Adding to a list that didn't exist, or that someone else owned, created the catalog item before checking list ownership | F-LST-15, F-LST-19, U-API-28 and U-LIST-16 pass. See the race note under **Open** |
@@ -200,7 +200,7 @@ Status is **Pass** unless an xfail is listed.
 | U-BASE-5 | A failed pool creation is retried on the next call | Pass |
 | U-BASE-6 | The pool is only created once | Pass |
 | U-BASE-7 | Media-type mappings are loaded, and the connection and cursor are released | Pass |
-| U-BASE-8 | A failed mapping load is retried | xfail B3 |
+| U-BASE-8 | A failed mapping load is retried, without rebuilding the pool | Pass |
 | U-BASE-9 | Worker subclasses share one pool | xfail B14 |
 | U-BASE-10 | Pool exhaustion is logged and re-raised | Pass |
 | U-BASE-11 | Other connection errors are logged and re-raised | Pass |
@@ -218,9 +218,9 @@ Status is **Pass** unless an xfail is listed.
 
 | ID | Checks | Status |
 |---|---|---|
-| U-ITEM-1 | `check_item` skips the database for unknown media types | Pass |
+| U-ITEM-1 | `check_item` runs no query for unknown media types | Pass |
 | U-ITEM-2 | `check_item` returns the item's ID, or `None` | Pass |
-| U-ITEM-3 | `check_item` finds existing items on a cold pool | xfail B2 |
+| U-ITEM-3 | `check_item` finds existing items on a cold pool | Pass |
 | U-ITEM-4 | `get_item_by_id` and `get_item` return an `Item` or `None`, without fetching when it's missing | Pass |
 | U-ITEM-5 | `add_item` returns an existing item without inserting | Pass |
 | U-ITEM-6 | `add_item` rejects unknown media types | Pass |
@@ -484,7 +484,7 @@ Status is **Pass** unless an xfail is listed.
 | F-RES-1 | Failing requests don't leak connections: failures on the first write, partway through, in the second transaction, and on a read | Pass |
 | F-RES-2 | Pool exhaustion fails fast with a 500 and recovers | Pass |
 | F-RES-3 | An unreachable database fails cleanly and recovers | Pass |
-| F-RES-4 | After a cold start, re-adding an existing item is reported as already existing | xfail B2 |
+| F-RES-4 | After a cold start, re-adding an existing item is reported as already existing | Pass |
 | F-RES-5 | A Twitch outage at startup only affects video game search | Pass |
 | F-RES-6 | Logs contain no Clerk IDs, emails or list names, across a user's lifecycle including failures | Pass |
 

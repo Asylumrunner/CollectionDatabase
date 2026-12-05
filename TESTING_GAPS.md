@@ -22,9 +22,9 @@ Nothing runs the tests automatically. There's no `.github/` directory and no oth
 
 **Priority: high (these are app bugs, not test gaps)**
 
-The registry now exists. [tests/TEST_PLAN.md](tests/TEST_PLAN.md) defines every test ID and bug ID, lists the 22 open bugs with their priority and the test cases covering them, and records the fixed ones (B5, B13, B16, B20). It also lists the IDs nothing records (B1, B4, B6, B8, B9, B15, B19a, B21). The bug with no ID is now B25.
+The registry now exists. [tests/TEST_PLAN.md](tests/TEST_PLAN.md) defines every test ID and bug ID, lists the 20 open bugs with their priority and the test cases covering them, and records the fixed ones (B2, B3, B5, B13, B16, B20). It also lists the IDs nothing records (B1, B4, B6, B8, B9, B15, B19a, B21). The bug with no ID is now B25.
 
-The three most urgent bugs (B5, B20, B16) are fixed. What's left is the rest of the registry. **Suggested fix:** work through the Medium bugs next, starting with B2 and B3 (both in pool startup) and B17 (lengths, which also cause 500s partway through writes).
+The three most urgent bugs (B5, B20, B16) are fixed, and so are the two pool startup bugs (B2, B3). What's left is the rest of the registry. **Suggested fix:** work through the Medium bugs next, starting with B17 (lengths, which also cause 500s partway through writes).
 
 ## 4. Tests run on a different Python version from deployment
 

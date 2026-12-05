@@ -30,21 +30,16 @@ The fixes so far established a few rules. New logging should follow them:
 * Log a warning with a count when detail lookups are dropped.
 * Add a timeout to every outbound request. Jikan accepts a custom `requests.Session`. The Discogs client has no timeout option, so it needs a small custom fetcher.
 
-## 2. A failed media type load is never retried
+## 2. Pool startup problems are hard to diagnose
 
-**Priority: medium (also a bug)**
+**Priority: medium**
 
-`BaseWorker._initialize_pool` sets `_pool_initialized = True` *before* calling `_load_media_type_mappings()`. If loading the mappings fails, the error is logged once and the pool is never initialized again. Every later `add_item` then fails as an unknown media type. These failures now log `stack=ItemWorker.py:add_item:…`, which points at the media type check. But the root cause, the failed load, only appears once, possibly much earlier.
-
-The test suite tracks this as bug B3, in the xfailed test `test_failed_mapping_load_is_retried` in [tests/unit/test_base_worker.py](tests/unit/test_base_worker.py).
-
-Two related gaps:
+A failed media type load used to leave the mappings empty for the life of the process (bug B3). That's fixed: the pool and the mappings now have separate flags in `BaseWorker`, so a failed load is retried on the next request, and `test_failed_mapping_load_is_retried` in [tests/unit/test_base_worker.py](tests/unit/test_base_worker.py) covers it. Two gaps remain:
 
 * `_initialize_pool` only catches MySQL's `Error`. A missing key in `secrets` or a malformed `local_db_config.json` raises something else, which surfaces later in a worker's log as a confusing `KeyError`.
-* An empty `media_types` table logs `Loaded media type mappings: {}` at INFO with no warning.
+* An empty `media_types` table logs `Loaded media type mappings: {}` at INFO with no warning. The load still counts as a success, so it isn't retried, and every add fails as an unknown media type.
 
 **Suggested fix:**
-* Only mark the pool initialized after the mappings load, so a failed load is retried on the next request.
 * Catch configuration errors in `_initialize_pool` and log which setting is missing, without its value.
 * Warn when no media types are loaded.
 

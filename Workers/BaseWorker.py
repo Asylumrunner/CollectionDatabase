@@ -36,46 +36,50 @@ class BaseWorker():
     media_type_mappings = {}
     _connection_pool = None
     _pool_initialized = False
+    _mappings_loaded = False
 
     @classmethod
     def _initialize_pool(cls):
         # Lazily creates the shared pool on first use. Reads credentials from local_db_config.json
         # if present (local dev), otherwise from secrets. Also loads media type mappings.
         # Only a single worker should initialize the pool, they should all share one
-        if cls._pool_initialized:
+        if cls._pool_initialized and cls._mappings_loaded:
             return
 
         start = time.perf_counter()
         try:
-            if os.path.exists(_LOCAL_CONFIG_PATH):
-                with open(_LOCAL_CONFIG_PATH) as f:
-                    local_config = json.load(f)
-                db_host = local_config['host']
-                db_port = int(local_config.get('port', 3306))
-                db_name = local_config['database']
-                db_user = local_config['username']
-                db_password = local_config['password']
-                logger.info("Using local database config")
-            else:
-                db_host = secrets['database_endpoint']
-                db_port = 3306
-                db_name = secrets['collection_database_name']
-                db_user = secrets['database_username']
-                db_password = secrets['database_password']
+            if not cls._pool_initialized:
+                if os.path.exists(_LOCAL_CONFIG_PATH):
+                    with open(_LOCAL_CONFIG_PATH) as f:
+                        local_config = json.load(f)
+                    db_host = local_config['host']
+                    db_port = int(local_config.get('port', 3306))
+                    db_name = local_config['database']
+                    db_user = local_config['username']
+                    db_password = local_config['password']
+                    logger.info("Using local database config")
+                else:
+                    db_host = secrets['database_endpoint']
+                    db_port = 3306
+                    db_name = secrets['collection_database_name']
+                    db_user = secrets['database_username']
+                    db_password = secrets['database_password']
 
-            cls._connection_pool = pooling.MySQLConnectionPool(
-                pool_name="collection_pool",
-                pool_size=_POOL_SIZE,
-                pool_reset_session=True,
-                host=db_host,
-                port=db_port,
-                database=db_name,
-                user=db_user,
-                password=db_password
-            )
-            cls._pool_initialized = True
-            logger.info(f"Database connection pool initialized successfully: host={db_host} port={db_port} database={db_name} pool_size={_POOL_SIZE} init_ms={(time.perf_counter() - start) * 1000:.0f}")
-            cls._load_media_type_mappings()
+                cls._connection_pool = pooling.MySQLConnectionPool(
+                    pool_name="collection_pool",
+                    pool_size=_POOL_SIZE,
+                    pool_reset_session=True,
+                    host=db_host,
+                    port=db_port,
+                    database=db_name,
+                    user=db_user,
+                    password=db_password
+                )
+                logger.info(f"Database connection pool initialized successfully: host={db_host} port={db_port} database={db_name} pool_size={_POOL_SIZE} init_ms={(time.perf_counter() - start) * 1000:.0f}")
+                cls._pool_initialized = True
+            if not cls._mappings_loaded:
+                cls._load_media_type_mappings()
+                cls._mappings_loaded = True
         except Error as e:
             logger.error(f"Failed to initialize connection pool after {(time.perf_counter() - start) * 1000:.0f}ms: {e}")
             raise
@@ -181,7 +185,7 @@ class BaseWorker():
     def get_connection(self):
         # Raw pool checkout. Caller is responsible for calling close() to return it;
         # Prefer the context managers below.
-        if not self._pool_initialized:
+        if not (self._pool_initialized and self._mappings_loaded):
             self._initialize_pool()
 
         start = time.perf_counter()

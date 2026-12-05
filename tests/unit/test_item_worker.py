@@ -18,7 +18,7 @@ MEDIA_ROWS = [{"id": 1, "type_name": "book"}]
 
 def test_check_item_skips_the_db_for_unknown_types(item_worker, db):  # U-ITEM-1
     assert item_worker.check_item("not_a_type", "api-1") is None
-    assert db.acquired == 0
+    assert db.executed("SELECT id FROM items") == []
 
 
 def test_check_item_returns_the_id_when_found(item_worker, db):  # U-ITEM-2
@@ -31,7 +31,6 @@ def test_check_item_returns_none_when_missing(item_worker):  # U-ITEM-2
     assert item_worker.check_item("book", "api-1") is None
 
 
-@pytest.mark.xfail(reason="B2: check_item reads the mappings before the pool has loaded them")
 def test_check_item_finds_items_on_a_cold_pool(monkeypatch):  # U-ITEM-3
     pool = FakeDB().on("FROM media_types", rows=MEDIA_ROWS).on("SELECT id FROM items", rows=[{"id": 42}])
     monkeypatch.setattr(base_worker_module.pooling, "MySQLConnectionPool", mock.Mock(return_value=pool))

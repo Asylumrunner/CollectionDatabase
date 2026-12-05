@@ -80,7 +80,6 @@ def test_unreachable_db_fails_cleanly_and_recovers(user_a, test_db_path, tmp_pat
     assert user_a.get("/collection").status_code == 200
 
 
-@pytest.mark.xfail(reason="B2: on a cold pool, check_item can't see the mappings, so an existing item looks new")
 def test_cold_start_re_adding_an_existing_item(user_a, fresh_pools):  # F-RES-4
     assert user_a.put("/collection/item", json=item_payload()).status_code == 200
     reset_pool_state()  # what a new process, such as a Lambda cold start, looks like

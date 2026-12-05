@@ -216,11 +216,12 @@ def reset_pool_state():
     from Workers.UserWorker import UserWorker
 
     for cls in (ItemWorker, ListWorker, UserWorker, SearchWorker):
-        for attr in ("_connection_pool", "_pool_initialized"):
+        for attr in ("_connection_pool", "_pool_initialized", "_mappings_loaded"):
             if attr in cls.__dict__:
                 delattr(cls, attr)
     BaseWorker._connection_pool = None
     BaseWorker._pool_initialized = False
+    BaseWorker._mappings_loaded = False
     BaseWorker.media_type_mappings.clear()
 
 
